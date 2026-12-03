@@ -5,7 +5,7 @@ pydantic
 pydantic-settings
 python-dotenv
 PyMuPDF
-tiktoken
+kernels>=0.19.1,<0.20.0
 chromadb
 sentence-transformers
 rank-bm25

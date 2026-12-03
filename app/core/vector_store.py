@@ -8,7 +8,8 @@ def get_chroma_collection():
     client = chromadb.PersistentClient(path=settings.vector_db_dir)
 
     collection = client.get_or_create_collection(
-        name="documents"
+        name=settings.vector_collection,
+        metadata={"hnsw:space": settings.vector_space}
     )
 
     return collection
@@ -76,6 +77,10 @@ def search_vector_store(query: str, top_k: int = 5, source: str | None = None) -
         )
 
     return retrieved_chunks
+
+
+def get_vector_store_count() -> int:
+    return get_chroma_collection().count()
 
 
 def delete_document_from_vector_store(source: str) -> int:

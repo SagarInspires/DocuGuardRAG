@@ -1,4 +1,5 @@
 from fastapi import APIRouter, UploadFile, File, HTTPException, Form
+import logging
 import os
 import shutil
 
@@ -12,13 +13,14 @@ from app.core.vector_store import (
     delete_document_from_vector_store,
     get_indexed_sources_from_vector_store
 )
-from app.core.bm25_store import build_bm25_index
+from app.core.bm25_store import build_bm25_index, invalidate_bm25_cache
 from app.core.acronym_extractor import (
     extract_acronyms_from_pages,
     save_document_acronyms
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 ALLOWED_EXTENSIONS = (".pdf", ".md", ".markdown", ".tex")
 
@@ -101,7 +103,7 @@ def normalize_document_type(filename: str, document_type: str) -> str:
 
 
 @router.post("/upload")
-async def upload_document(
+def upload_document(
     file: UploadFile = File(...),
     document_type: str = Form("auto"),
     extraction_mode: str = Form("auto"),
@@ -142,12 +144,19 @@ async def upload_document(
     lower_filename = filename.lower()
 
     if lower_filename.endswith(".pdf"):
-        parsed_units = parse_pdf(
-            file_path,
-            document_type=resolved_document_type,
-            extraction_mode=extraction_mode,
-            layout_mode=layout_mode,
-        )
+        try:
+            parsed_units = parse_pdf(
+                file_path,
+                document_type=resolved_document_type,
+                extraction_mode=extraction_mode,
+                layout_mode=layout_mode,
+            )
+        except Exception as exc:
+            logger.exception("PDF parsing failed for %s", filename)
+            raise HTTPException(
+                status_code=500,
+                detail=f"PDF parsing failed: {exc}"
+            )
 
     elif lower_filename.endswith((".md", ".markdown")):
         if resolved_document_type not in {"markdown", "auto"}:
@@ -178,8 +187,23 @@ async def upload_document(
 
     chunks = chunk_pages(parsed_units)
 
-    added_count = add_chunks_to_vector_store(chunks)
-    bm25_count = build_bm25_index(chunks)
+    if not chunks:
+        raise HTTPException(
+            status_code=422,
+            detail="No text could be extracted from this document."
+        )
+
+    try:
+        # Re-uploading a file must replace its old chunks, not mix with them.
+        delete_document_from_vector_store(filename)
+        added_count = add_chunks_to_vector_store(chunks)
+        bm25_count = build_bm25_index(chunks)
+    except Exception as exc:
+        logger.exception("Indexing failed for %s", filename)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Indexing failed: {exc}"
+        )
 
     return {
         "message": "File uploaded and indexed successfully",
@@ -236,6 +260,7 @@ def delete_document(filename: str):
         )
 
     deleted_chunks = delete_document_from_vector_store(filename)
+    invalidate_bm25_cache(filename)
     os.remove(file_path)
 
     return {

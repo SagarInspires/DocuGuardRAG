@@ -1,8 +1,6 @@
-from app.core.vector_store import (
-    search_vector_store,
-    get_all_chunks_from_vector_store
-)
-from app.core.bm25_store import build_bm25_index, search_bm25
+from app.core.config import settings
+from app.core.vector_store import search_vector_store
+from app.core.bm25_store import search_bm25
 
 
 def infer_section_from_chunk_id(chunk_id: str) -> str:
@@ -28,11 +26,6 @@ def hybrid_search(
     top_k: int = 5,
     source: str | None = None
 ) -> list[dict]:
-    source_chunks = get_all_chunks_from_vector_store(source=source)
-
-    if source_chunks:
-        build_bm25_index(source_chunks)
-
     vector_results = search_vector_store(
         query=query,
         top_k=top_k,
@@ -41,7 +34,8 @@ def hybrid_search(
 
     bm25_results = search_bm25(
         query=query,
-        top_k=top_k
+        top_k=top_k,
+        source=source
     )
 
     combined = {}
@@ -53,7 +47,9 @@ def hybrid_search(
             combined[chunk_id] = item
             combined[chunk_id]["hybrid_score"] = 0.0
 
-        combined[chunk_id]["hybrid_score"] += 1.0 / (rank + 1)
+        combined[chunk_id]["hybrid_score"] += (
+            settings.rrf_vector_weight / (settings.rrf_k + rank + 1)
+        )
 
     for rank, item in enumerate(bm25_results):
         chunk_id = item["chunk_id"]
@@ -77,7 +73,9 @@ def hybrid_search(
             }
             combined[chunk_id]["hybrid_score"] = 0.0
 
-        combined[chunk_id]["hybrid_score"] += 1.0 / (rank + 1)
+        combined[chunk_id]["hybrid_score"] += (
+            settings.rrf_bm25_weight / (settings.rrf_k + rank + 1)
+        )
 
     ranked_results = sorted(
         combined.values(),

@@ -17,11 +17,19 @@ def get_embedding_model():
 
 def embed_texts(texts: list[str]) -> list[list[float]]:
     model = get_embedding_model()
-    embeddings = model.encode(texts, convert_to_numpy=True)
+    embeddings = model.encode(
+        texts,
+        convert_to_numpy=True,
+        normalize_embeddings=True
+    )
     return embeddings.tolist()
 
 
 def embed_query(query: str) -> list[float]:
     model = get_embedding_model()
-    embedding = model.encode(query, convert_to_numpy=True)
+    embedding = model.encode(
+        query,
+        convert_to_numpy=True,
+        normalize_embeddings=True
+    )
     return embedding.tolist()
