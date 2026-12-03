@@ -746,7 +746,7 @@ function App() {
                           <span>
                             Hybrid:{" "}
                             {typeof chunk.hybrid_score === "number"
-                              ? chunk.hybrid_score.toFixed(2)
+                              ? chunk.hybrid_score.toFixed(4)
                               : "NA"}
                           </span>
                         </div>
@@ -754,7 +754,13 @@ function App() {
                     </summary>
 
                     <div className="chunk-meta-row">
-                      <span>Distance: {chunk.distance ?? "NA"}</span>
+                      <span>
+                        Cosine distance:{" "}
+                        {typeof chunk.distance === "number" &&
+                        chunk.distance < 999
+                          ? chunk.distance.toFixed(3)
+                          : "NA (keyword-only match)"}
+                      </span>
                       <span>Extraction: {chunk.extraction_method || "NA"}</span>
                       <span>ID: {chunk.chunk_id}</span>
                     </div>

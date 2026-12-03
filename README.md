@@ -42,11 +42,11 @@ Parser Selection
       ↓
 Layout-Aware Extraction
       ↓
-Chunking
+Tokenizer-Aware Chunking
       ↓
-Vector + BM25 Retrieval
+Cosine Vector + BM25 Retrieval
       ↓
-Hybrid Search
+Hybrid Search (Weighted RRF)
       ↓
 Cross-Encoder Reranking
       ↓
@@ -113,12 +113,28 @@ This is important because a `.pdf` file can be a normal text PDF, scanned notes,
 DocuGuard RAG uses a hybrid retrieval system:
 
 1. User question is expanded using document-specific acronyms.
-2. ChromaDB vector search retrieves semantic candidates.
+2. ChromaDB cosine-similarity search retrieves semantic candidates.
 3. BM25 retrieves exact keyword and acronym matches.
-4. Hybrid retrieval combines semantic and lexical search.
+4. Weighted Reciprocal Rank Fusion (`weight / (k + rank)`, `k = 60`) combines semantic and lexical rankings.
 5. Cross-encoder reranker reorders candidates.
 6. Top chunks are passed to the LLM.
 7. Citations and retrieved chunks are returned with the answer.
+
+### Retrieval design notes
+
+* **Tokenizer-aware chunking:** chunks are measured in word pieces of the embedding model itself (`all-MiniLM-L6-v2`, which truncates input at 256). Default is 200 word pieces with 40 overlap, so no part of a chunk is silently dropped before embedding.
+* **Cosine similarity:** embeddings are L2-normalized and stored in the `documents_cosine` ChromaDB collection (`hnsw:space = cosine`). The older `documents` collection (default squared L2) is left untouched and can serve as a baseline.
+* **Per-source BM25 indexes:** each document gets its own lazily built, cached BM25 index, invalidated automatically on upload and delete. Searching a source never returns results from another source.
+* **Re-upload replaces:** uploading a file again removes its previous chunks before indexing the new ones.
+* **Tunable via `.env`:** `CHUNK_SIZE`, `CHUNK_OVERLAP`, `VECTOR_COLLECTION`, `VECTOR_SPACE`, `RRF_K`, `RRF_VECTOR_WEIGHT`, `RRF_BM25_WEIGHT`.
+
+### Re-indexing existing documents
+
+Chunking and the vector collection changed, so documents indexed by an earlier version must be re-indexed. Re-upload them in the UI, or run:
+
+```bash
+python eval/reindex_raw.py
+```
 
 ---
 
@@ -234,9 +250,10 @@ This makes it possible to diagnose performance and retrieval failures instead of
 | -------------- | -------------------------------------- |
 | Backend        | FastAPI                                |
 | Frontend       | React + Vite                           |
-| Vector Store   | ChromaDB                               |
-| Embeddings     | SentenceTransformers                   |
-| Keyword Search | BM25                                   |
+| Vector Store   | ChromaDB (cosine space)                |
+| Embeddings     | SentenceTransformers (normalized)      |
+| Keyword Search | BM25 (per-source indexes)              |
+| Fusion         | Weighted Reciprocal Rank Fusion        |
 | Reranking      | CrossEncoder                           |
 | PDF Parsing    | PyMuPDF                                |
 | OCR Foundation | Tesseract / pytesseract-ready pipeline |
